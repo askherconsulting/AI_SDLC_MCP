@@ -2,10 +2,11 @@ import { test, describe, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { checkServerRunning, printServerNotRunningMessage, launchVibiumBrowserWithTimeout } from '../helpers';
+import { checkServerRunning, printServerNotRunningMessage, startVibiumWithTimeout, VibiumBrowser, VibiumPage } from '../helpers';
 
 describe('Pictures Page - Issue #1 (Vibium)', () => {
-  let vibe: Awaited<ReturnType<typeof import('vibium').browser.launch>>;
+  let bro: VibiumBrowser;
+  let vibe: VibiumPage;
 
   before(async () => {
     // Check if server is running before starting tests
@@ -15,14 +16,14 @@ describe('Pictures Page - Issue #1 (Vibium)', () => {
       throw new Error('Server is not running. Please start it with: npm start');
     }
     
-    // Launch browser with timeout and headless mode (always enabled by default)
-    vibe = await launchVibiumBrowserWithTimeout({ timeoutMs: 30000 });
+    // Start browser with timeout and headless mode (always enabled by default)
+    ({ bro, vibe } = await startVibiumWithTimeout({ timeoutMs: 30000 }));
   });
 
   after(async () => {
-    if (vibe) {
+    if (bro) {
       try {
-        await vibe.quit();
+        await bro.stop();
         console.log('[Vibium] Browser closed successfully');
       } catch (error) {
         console.error('[Vibium] Error closing browser:', error);
@@ -35,12 +36,12 @@ describe('Pictures Page - Issue #1 (Vibium)', () => {
     await vibe.go('http://localhost:3000/pictures');
     
     // Verify the main heading text matches issue requirement
-    const heading1 = await vibe.find('h1');
+    const heading1 = await vibe.find({ css: 'h1' });
     const heading1Text = await heading1.text();
     assert(heading1Text.includes('Welcome to the Pictures page'), 'Main heading should contain "Welcome to the Pictures page"');
     
     // Verify the upload section heading
-    const heading2 = await vibe.find('h2');
+    const heading2 = await vibe.find({ css: 'h2' });
     const heading2Text = await heading2.text();
     assert(heading2Text.includes('Upload Pictures'), 'Upload section heading should contain "Upload Pictures"');
   });
@@ -49,8 +50,8 @@ describe('Pictures Page - Issue #1 (Vibium)', () => {
     await vibe.go('http://localhost:3000/pictures');
     
     // Verify navigation links exist using CSS selectors
-    const homeLink = await vibe.find('nav a[href="/"]');
-    const picturesLink = await vibe.find('nav a[href="/pictures"]');
+    const homeLink = await vibe.find({ css: 'nav a[href="/"]' });
+    const picturesLink = await vibe.find({ css: 'nav a[href="/pictures"]' });
     
     // Verify links exist (find() throws if not found)
     const homeLinkText = await homeLink.text();
@@ -69,14 +70,14 @@ describe('Pictures Page - Issue #1 (Vibium)', () => {
     await vibe.go('http://localhost:3000/pictures');
     
     // Click the Home link
-    const homeLink = await vibe.find('nav a[href="/"]');
+    const homeLink = await vibe.find({ css: 'nav a[href="/"]' });
     await homeLink.click();
     
     // Wait a bit for navigation
     await new Promise(resolve => setTimeout(resolve, 500));
     
     // Verify navigation to home page by checking heading
-    const heading = await vibe.find('h1');
+    const heading = await vibe.find({ css: 'h1' });
     const headingText = await heading.text();
     assert(headingText.includes('Welcome to AI SDLC MCP'), 'Should navigate to home page with correct heading');
   });
@@ -85,7 +86,7 @@ describe('Pictures Page - Issue #1 (Vibium)', () => {
     await vibe.go('http://localhost:3000/pictures');
     
     // Verify file input exists
-    const fileInput = await vibe.find('input[type="file"]');
+    const fileInput = await vibe.find({ css: 'input[type="file"]' });
     const accept = await fileInput.getAttribute('accept');
     const required = await fileInput.getAttribute('required');
     
@@ -93,7 +94,7 @@ describe('Pictures Page - Issue #1 (Vibium)', () => {
     assert(required !== null, 'File input should be required');
     
     // Verify upload button exists
-    const uploadButton = await vibe.find('button[type="submit"]');
+    const uploadButton = await vibe.find({ css: 'button[type="submit"]' });
     const buttonText = await uploadButton.text();
     assert(buttonText.includes('Upload Picture'), 'Upload button should exist with correct text');
   });
@@ -104,11 +105,11 @@ describe('Pictures Page - Issue #1 (Vibium)', () => {
     // Check if gallery has images by trying to find them
     try {
       // If images exist, this will succeed
-      await vibe.find('.gallery img');
+      await vibe.find({ css: '.gallery img' });
       // Images exist, test passes
     } catch {
       // If no images, verify the empty state message is shown by checking body text
-      const body = await vibe.find('body');
+      const body = await vibe.find({ css: 'body' });
       const bodyText = await body.text();
       assert(bodyText.includes('No pictures uploaded yet. Upload your first picture above!'), 
         'Empty state message should be visible when no pictures');
@@ -129,8 +130,8 @@ describe('Pictures Page - Issue #1 (Vibium)', () => {
       // and are functional. Actual file upload testing may require additional Vibium features
       // or manual file selection simulation.
       
-      const fileInput = await vibe.find('input[type="file"]');
-      const uploadButton = await vibe.find('button[type="submit"]');
+      const fileInput = await vibe.find({ css: 'input[type="file"]' });
+      const uploadButton = await vibe.find({ css: 'button[type="submit"]' });
       
       // Verify form elements are present and ready
       const accept = await fileInput.getAttribute('accept');
@@ -155,7 +156,7 @@ describe('Pictures Page - Issue #1 (Vibium)', () => {
     // Check if gallery has images by trying to find them
     try {
       // Verify at least one image is visible
-      const firstImage = await vibe.find('.gallery img');
+      const firstImage = await vibe.find({ css: '.gallery img' });
       
       // Verify images have src attribute pointing to /uploads/
       const src = await firstImage.getAttribute('src');
@@ -168,15 +169,15 @@ describe('Pictures Page - Issue #1 (Vibium)', () => {
   test('pictures page styling matches home page', async () => {
     // Visit home page first and verify shared layout exists
     await vibe.go('http://localhost:3000/');
-    const homeShell = await vibe.find('.page-shell');
-    const homeHero = await vibe.find('.hero');
+    const homeShell = await vibe.find({ css: '.page-shell' });
+    const homeHero = await vibe.find({ css: '.hero' });
     assert(homeShell, 'Home page should have page shell element');
     assert(homeHero, 'Home page should have hero element');
     
     // Visit pictures page and verify shared layout exists
     await vibe.go('http://localhost:3000/pictures');
-    const picturesShell = await vibe.find('.page-shell');
-    const picturesHero = await vibe.find('.hero');
+    const picturesShell = await vibe.find({ css: '.page-shell' });
+    const picturesHero = await vibe.find({ css: '.hero' });
     assert(picturesShell, 'Pictures page should have page shell element');
     assert(picturesHero, 'Pictures page should have hero element');
     

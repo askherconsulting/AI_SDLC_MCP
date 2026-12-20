@@ -51,8 +51,8 @@ npm run test:all
 ### Vibium
 - Lighter weight
 - Simpler API
-- Uses `find()` API for element selection
-- May have limitations with some advanced features (e.g., file uploads)
+- Uses `find()` API for element selection: CSS (`{ css }`), semantic locators (`{ role, name }`) or plain English (needs AI)
+- Version 26.x adds file uploads, network mocking, console/error capture, PDFs and AI checks; see `vibium/latest-features.spec.ts`
 
 ## Shared Utilities
 

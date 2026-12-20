@@ -1,9 +1,10 @@
 import { test, describe, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { checkServerRunning, printServerNotRunningMessage, launchVibiumBrowserWithTimeout } from '../helpers';
+import { checkServerRunning, printServerNotRunningMessage, startVibiumWithTimeout, VibiumBrowser, VibiumPage } from '../helpers';
 
 describe('Health Endpoint (Vibium)', () => {
-  let vibe: Awaited<ReturnType<typeof import('vibium').browser.launch>>;
+  let bro: VibiumBrowser;
+  let vibe: VibiumPage;
 
   before(async () => {
     // Check if server is running before starting tests
@@ -13,14 +14,14 @@ describe('Health Endpoint (Vibium)', () => {
       throw new Error('Server is not running. Please start it with: npm start');
     }
     
-    // Launch browser with timeout and headless mode (always enabled by default)
-    vibe = await launchVibiumBrowserWithTimeout({ timeoutMs: 30000 });
+    // Start browser with timeout and headless mode (always enabled by default)
+    ({ bro, vibe } = await startVibiumWithTimeout({ timeoutMs: 30000 }));
   });
 
   after(async () => {
-    if (vibe) {
+    if (bro) {
       try {
-        await vibe.quit();
+        await bro.stop();
         console.log('[Vibium] Browser closed successfully');
       } catch (error) {
         console.error('[Vibium] Error closing browser:', error);
@@ -37,7 +38,7 @@ describe('Health Endpoint (Vibium)', () => {
     
     // Verify the JSON response is visible by checking body element exists
     // Note: Vibium's evaluate may not work the same as Playwright, so we verify the endpoint responds
-    const body = await vibe.find('body');
+    const body = await vibe.find({ css: 'body' });
     const bodyText = await body.text();
     
     if (bodyText && bodyText.length > 0) {
