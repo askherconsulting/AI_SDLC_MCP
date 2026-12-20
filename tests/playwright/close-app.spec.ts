@@ -16,7 +16,7 @@ describe('App Close (Playwright)', () => {
     }
     
     try {
-      browser = await chromium.launch();
+      browser = await chromium.launch({ headless: process.env.HEADLESS !== 'false' });
       page = await browser.newPage();
     } catch (error: any) {
       // Check if error is related to missing browsers
