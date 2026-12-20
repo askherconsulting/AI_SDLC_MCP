@@ -1,9 +1,10 @@
 import { test, describe, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { checkServerRunning, printServerNotRunningMessage, launchVibiumBrowserWithTimeout } from '../helpers';
+import { checkServerRunning, printServerNotRunningMessage, startVibiumWithTimeout, VibiumBrowser, VibiumPage } from '../helpers';
 
 describe('Homepage (Vibium)', () => {
-  let vibe: Awaited<ReturnType<typeof import('vibium').browser.launch>>;
+  let bro: VibiumBrowser;
+  let vibe: VibiumPage;
 
   before(async () => {
     // Check if server is running before starting tests
@@ -13,14 +14,14 @@ describe('Homepage (Vibium)', () => {
       throw new Error('Server is not running. Please start it with: npm start');
     }
     
-    // Launch browser with timeout and headless mode (always enabled by default)
-    vibe = await launchVibiumBrowserWithTimeout({ timeoutMs: 30000 });
+    // Start browser with timeout and headless mode (always enabled by default)
+    ({ bro, vibe } = await startVibiumWithTimeout({ timeoutMs: 30000 }));
   });
 
   after(async () => {
-    if (vibe) {
+    if (bro) {
       try {
-        await vibe.quit();
+        await bro.stop();
         console.log('[Vibium] Browser closed successfully');
       } catch (error) {
         console.error('[Vibium] Error closing browser:', error);
@@ -32,7 +33,7 @@ describe('Homepage (Vibium)', () => {
     await vibe.go('http://localhost:3000');
     
     // Wait for page to load and verify by checking for heading element
-    const heading = await vibe.find('h1');
+    const heading = await vibe.find({ css: 'h1' });
     const headingText = await heading.text();
     assert(headingText.length > 0, 'Page should have a heading');
   });

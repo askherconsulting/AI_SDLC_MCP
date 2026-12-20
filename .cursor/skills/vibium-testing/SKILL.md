@@ -28,3 +28,10 @@ behavior and test suites in sync.
 - Respect current limits: only image types, 10MB max.
 - Prefer stable selectors in tests; avoid brittle DOM queries.
 - If adding a new endpoint, add a corresponding test and update docs.
+
+## Vibium 26.x API notes
+
+- Start with `startVibiumWithTimeout()` from `tests/helpers.ts`; it returns `{ bro, vibe }`. Stop with `await bro.stop()` (`launch()` and `quit()` no longer exist).
+- `vibe.find('...')` with a plain string is a natural-language description and needs AI configured. For CSS use `vibe.find({ css: '...' })`; prefer semantic locators like `{ role: 'button', name: 'Upload Picture' }`.
+- Upload files with `element.setFiles([path])`, mock the network with `vibe.route()`, and collect errors with `vibe.onError('collect')`.
+- See `tests/vibium/latest-features.spec.ts` for working examples.

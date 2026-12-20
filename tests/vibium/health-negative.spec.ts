@@ -1,10 +1,11 @@
 import { test, describe, before, after } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { checkServerRunning, printServerNotRunningMessage, launchVibiumBrowserWithTimeout } from '../helpers';
+import { checkServerRunning, printServerNotRunningMessage, startVibiumWithTimeout, VibiumBrowser, VibiumPage } from '../helpers';
 import * as http from 'http';
 
 describe('Health Endpoint Negative Tests (Vibium)', () => {
-  let vibe: Awaited<ReturnType<typeof import('vibium').browser.launch>>;
+  let bro: VibiumBrowser;
+  let vibe: VibiumPage;
 
   before(async () => {
     // Check if server is running before starting tests
@@ -14,14 +15,14 @@ describe('Health Endpoint Negative Tests (Vibium)', () => {
       throw new Error('Server is not running. Please start it with: npm start');
     }
 
-    // Launch browser with timeout and headless mode
-    vibe = await launchVibiumBrowserWithTimeout({ timeoutMs: 30000 });
+    // Start browser with timeout and headless mode
+    ({ bro, vibe } = await startVibiumWithTimeout({ timeoutMs: 30000 }));
   });
 
   after(async () => {
-    if (vibe) {
+    if (bro) {
       try {
-        await vibe.quit();
+        await bro.stop();
         console.log('[Vibium] Browser closed successfully');
       } catch (error) {
         console.error('[Vibium] Error closing browser:', error);
@@ -67,7 +68,7 @@ describe('Health Endpoint Negative Tests (Vibium)', () => {
     await vibe.go('http://localhost:3000/nonexistent');
     await new Promise(resolve => setTimeout(resolve, 500));
 
-    const body = await vibe.find('body');
+    const body = await vibe.find({ css: 'body' });
     const bodyText = await body.text();
 
     // Should show error page, not the health check data
@@ -81,7 +82,7 @@ describe('Health Endpoint Negative Tests (Vibium)', () => {
       await vibe.go(`http://localhost:3000${path}`);
       await new Promise(resolve => setTimeout(resolve, 300));
 
-      const body = await vibe.find('body');
+      const body = await vibe.find({ css: 'body' });
       const bodyText = await body.text();
 
       // Should not return the valid health check JSON
@@ -97,7 +98,7 @@ describe('Health Endpoint Negative Tests (Vibium)', () => {
     await vibe.go('http://localhost:3000/health?foo=bar&test=123');
     await new Promise(resolve => setTimeout(resolve, 500));
 
-    const body = await vibe.find('body');
+    const body = await vibe.find({ css: 'body' });
     const bodyText = await body.text();
 
     if (bodyText && bodyText.length > 0) {
@@ -143,7 +144,7 @@ describe('Health Endpoint Negative Tests (Vibium)', () => {
     await vibe.go(`http://localhost:3000/health?param=${longQuery}`);
     await new Promise(resolve => setTimeout(resolve, 500));
 
-    const body = await vibe.find('body');
+    const body = await vibe.find({ css: 'body' });
     const bodyText = await body.text();
 
     if (bodyText && bodyText.length > 0) {
@@ -160,7 +161,7 @@ describe('Health Endpoint Negative Tests (Vibium)', () => {
       await vibe.go(`http://localhost:3000${path}`);
       await new Promise(resolve => setTimeout(resolve, 300));
 
-      const body = await vibe.find('body');
+      const body = await vibe.find({ css: 'body' });
       const bodyText = await body.text();
 
       // Express is case-sensitive by default, so these should 404

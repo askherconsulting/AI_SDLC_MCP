@@ -67,106 +67,50 @@ export function printPlaywrightBrowserInstallMessage(): void {
   console.error('='.repeat(70) + '\n');
 }
 
-/**
- * Launch Vibium browser with a timeout and optional headless mode
- * @param options - Options for browser launch
- * @param options.timeoutMs - Timeout in milliseconds (default: 10000)
- * @param options.headless - Whether to run in headless mode (default: false, or true if CI environment detected)
- * @returns Promise that resolves to the browser instance
- */
-export async function launchVibiumBrowserWithTimeout(options: { timeoutMs?: number; headless?: boolean } = {}): Promise<Awaited<ReturnType<typeof import('vibium').browser.launch>>> {
-  const { browser } = await import('vibium');
-  const { timeoutMs = 30000, headless } = options; // Increased default timeout to 30 seconds
-  
-  // Set CLICKER_PATH if not already set
-  if (!process.env.CLICKER_PATH) {
-    const path = require('path');
-    const os = require('os');
-    const platform = os.platform();
-    
-    if (platform === 'win32') {
-      // Windows: look for clicker.exe
-      const clickerPath = path.join(process.cwd(), 'node_modules', '@vibium', 'win32-x64', 'bin', 'clicker.exe');
-      const fs = require('fs');
-      if (fs.existsSync(clickerPath)) {
-        process.env.CLICKER_PATH = clickerPath;
-        console.log(`[Vibium] Set CLICKER_PATH to: ${clickerPath}`);
-      }
-    } else if (platform === 'linux') {
-      // Linux: look for clicker
-      const clickerPath = path.join(process.cwd(), 'node_modules', '@vibium', 'linux-x64', 'bin', 'clicker');
-      const fs = require('fs');
-      if (fs.existsSync(clickerPath)) {
-        process.env.CLICKER_PATH = clickerPath;
-        console.log(`[Vibium] Set CLICKER_PATH to: ${clickerPath}`);
-      }
-    }
-  }
-  
-  // Default to headless mode for all tests (can be overridden by passing headless: false)
-  const isCI = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true';
-  const shouldRunHeadless = headless !== undefined ? headless : true; // Always default to headless
-  
-  // Detect platform for Windows-specific sandbox workaround
-  const os = require('os');
-  const platform = os.platform();
-  const isWindows = platform === 'win32';
-  
-  console.log(`[Vibium] Launching browser (headless: ${shouldRunHeadless}, timeout: ${timeoutMs}ms, CI: ${isCI}, platform: ${platform})`);
-  
-  // Try launching with headless option, fallback to no options if not supported
-  const launchBrowser = async () => {
-    try {
-      console.log('[Vibium] Attempting to launch browser...');
-      
-      // On Windows, disable sandbox to avoid permission errors
-      const launchOptions: any = { headless: shouldRunHeadless };
-      if (isWindows) {
-        // Disable Chrome sandbox on Windows to avoid permission errors
-        launchOptions.args = ['--no-sandbox', '--disable-setuid-sandbox'];
-        console.log('[Vibium] Disabling Chrome sandbox on Windows');
-      }
-      
-      const instance = await browser.launch(launchOptions);
-      console.log('[Vibium] Browser launched successfully');
-      return instance;
-    } catch (error: any) {
-      console.error('[Vibium] Browser launch failed:', error.message);
-      // If headless option is not supported, try without options
-      if (shouldRunHeadless && (error?.message?.includes('headless') || error?.code)) {
-        console.warn('Vibium may not support headless option, trying without it...');
-        const launchOptions: any = {};
-        if (isWindows) {
-          launchOptions.args = ['--no-sandbox', '--disable-setuid-sandbox'];
-        }
-        const instance = await browser.launch(launchOptions);
-        console.log('[Vibium] Browser launched successfully (without headless option)');
-        return instance;
-      }
-      throw error;
-    }
-  };
-  
-// Create a timeout promise with proper cleanup
-let timeoutId: NodeJS.Timeout | null = null;
-const timeoutPromise = new Promise<never>((_, reject) => {
-  timeoutId = setTimeout(() => {
-    console.error(`[Vibium] Browser launch timed out after ${timeoutMs}ms`);
-    reject(new Error(`Vibium browser launch timed out after ${timeoutMs}ms. This may indicate browser installation issues or CI environment problems.`));
-  }, timeoutMs);
-});
+export type VibiumBrowser = Awaited<ReturnType<typeof import('vibium').browser.start>>;
+export type VibiumPage = Awaited<ReturnType<VibiumBrowser['page']>>;
 
-// Race between launch and timeout, with cleanup
-try {
-  const result = await Promise.race([launchBrowser(), timeoutPromise]);
-  if (timeoutId) {
-    clearTimeout(timeoutId);
+/**
+ * Start a Vibium browser with a timeout and return it with its first page.
+ *
+ * Vibium 26.x replaced `browser.launch()` / `vibe.quit()` with
+ * `browser.start()` -> `bro.page()` and `bro.stop()`.
+ * Stop the browser with `await bro.stop()` in your `after()` hook.
+ *
+ * @param options.timeoutMs - Timeout in milliseconds (default: 30000)
+ * @param options.headless - Run headless (default: true)
+ */
+export async function startVibiumWithTimeout(
+  options: { timeoutMs?: number; headless?: boolean } = {}
+): Promise<{ bro: VibiumBrowser; vibe: VibiumPage }> {
+  const { browser } = await import('vibium');
+  const { timeoutMs = 30000, headless = process.env.HEADLESS !== 'false' } = options;
+  const isWindows = process.platform === 'win32';
+  const isCI = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true';
+
+  console.log(`[Vibium] Starting browser (headless: ${headless}, timeout: ${timeoutMs}ms, CI: ${isCI}, platform: ${process.platform})`);
+
+  const start = async () => {
+    const bro = await browser.start({
+      headless,
+      // On Windows, disable the Chrome sandbox to avoid permission errors
+      args: isWindows ? ['--no-sandbox', '--disable-setuid-sandbox'] : undefined,
+    });
+    const vibe = await bro.page();
+    console.log('[Vibium] Browser started successfully');
+    return { bro, vibe };
+  };
+
+  let timeoutId: NodeJS.Timeout | null = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error(`Vibium browser start timed out after ${timeoutMs}ms. Chrome for Testing downloads on first run; try \`npx vibium setup browser\` first.`));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([start(), timeoutPromise]);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
-  return result;
-} catch (error) {
-  if (timeoutId) {
-    clearTimeout(timeoutId);
-  }
-  throw error;
-}
 }
